@@ -12,9 +12,11 @@ from agent_chat_sync.config import (
     ConfigError,
     add_project,
     default_config_path,
+    discover_codex_binaries,
     init_config,
     load_config,
     resolve_obs_credentials,
+    run_init_wizard,
 )
 from agent_chat_sync.index import export_conversation, query_index, rebuild_index, sync_index
 from agent_chat_sync.obs import BotoObjectStore, HistoryDivergedError, ObsChatStore
@@ -42,9 +44,11 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--config", help="Path to TOML config file")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
-    p_init = sub.add_parser("init", help="Initialize private local config")
-    p_init.add_argument("--codex-bin", default="/opt/homebrew/bin/codex")
+    p_init = sub.add_parser("init", help="Initialize private local config (interactive in TTY)")
+    p_init.add_argument("--non-interactive", action="store_true", help="Skip interactive wizard and use flags/defaults")
+    p_init.add_argument("--codex-bin", default=None)
     p_init.add_argument("--codex-home", default="~/.codex")
+    p_init.add_argument("--source-kinds", default="cli,vscode", help="Comma-separated Codex sources: cli,vscode")
     p_init.add_argument("--obs-endpoint", default="http://192.168.50.16:9000")
     p_init.add_argument("--obs-bucket", default="personal-assistant-chats")
     p_init.add_argument("--obs-prefix", default="codex/v1/")
@@ -106,9 +110,16 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         if args.cmd == "init":
+            if not args.non_interactive and sys.stdin.isatty():
+                cfg = run_init_wizard(cfg_path, overwrite=args.overwrite)
+                _print_json({"config_path": str(cfg_path), "source_id": cfg.source_id, "obs_bucket": cfg.obs.bucket})
+                return 0
+            detected = discover_codex_binaries()
+            codex_bin = args.codex_bin or (detected[0][0] if detected else "/opt/homebrew/bin/codex")
+            source_kinds = [s.strip() for s in args.source_kinds.split(",") if s.strip()]
             cfg = init_config(
                 cfg_path,
-                codex_bin=args.codex_bin,
+                codex_bin=codex_bin,
                 codex_home=args.codex_home,
                 obs_endpoint=args.obs_endpoint,
                 obs_bucket=args.obs_bucket,
@@ -116,6 +127,7 @@ def main(argv: list[str] | None = None) -> int:
                 mc_alias=args.mc_alias,
                 credentials_env=args.credentials_env,
                 on_secret=args.on_secret,
+                source_kinds=source_kinds,
                 overwrite=args.overwrite,
             )
             _print_json({"config_path": str(cfg_path), "source_id": cfg.source_id, "obs_bucket": cfg.obs.bucket})
@@ -137,6 +149,7 @@ def main(argv: list[str] | None = None) -> int:
             adapter = CodexAdapter(
                 codex_bin=cfg.codex_bin,
                 codex_home=cfg.codex_home,
+                source_kinds=cfg.sync.source_kinds,
                 use_state_db_only=cfg.sync.use_state_db_only,
                 current_account_only=cfg.sync.current_account_only,
             )

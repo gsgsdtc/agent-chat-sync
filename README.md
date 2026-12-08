@@ -2,7 +2,7 @@
 
 Read-only, allowlist-scoped collector that syncs coding-agent conversations to S3-compatible OBS as clean, citation-ready JSON snapshots, and builds a local rebuildable SQLite FTS5 index for search and agent knowledge distillation.
 
-- **V1 Source**: Codex CLI (`codex app-server --listen stdio://` read-only protocol)
+- **V1 Source**: Codex CLI & Desktop/IDE (`codex app-server --listen stdio://` read-only protocol, covering `cli` and `vscode` local sources)
 - **License**: MIT
 
 ## Two-Step Architecture
@@ -25,10 +25,13 @@ uv tool install -e ./tools/agent-chat-sync
 ## Quick Start
 
 ```sh
-# 1. Initialize private config (~/.config/personal-assistant/codex-chat.toml, mode 0600)
-agent-chat-sync init --obs-bucket personal-assistant-chats --obs-prefix codex/v1/ --mc-alias pa-gh
+# 1. Run the interactive 5-step wizard in a terminal (auto-detects Codex CLI / Desktop binary and mc aliases)
+agent-chat-sync init
 
-# 2. Register allowlisted personal project directories (canonicalized with realpath)
+# Or run non-interactively with explicit flags:
+agent-chat-sync init --non-interactive --obs-bucket personal-assistant-chats --obs-prefix codex/v1/ --mc-alias pa-gh
+
+# 2. Add/list allowlisted personal project directories (canonicalized with realpath)
 agent-chat-sync project add personal-assistant /path/to/personal-assistant
 
 # 3. Preview candidates without writing to OBS

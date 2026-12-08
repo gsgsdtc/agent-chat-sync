@@ -154,8 +154,11 @@ class _AppServerSession:
                 return result
 
 
-def _is_eligible_thread(thread: dict[str, Any], allowed_cwds_set: set[str]) -> bool:
-    if thread.get("source") != "cli":
+def _is_eligible_thread(
+    thread: dict[str, Any], allowed_cwds_set: set[str], allowed_sources: set[str]
+) -> bool:
+    source = thread.get("source")
+    if not isinstance(source, str) or source not in allowed_sources:
         return False
     if thread.get("ephemeral") is not False:
         return False
@@ -179,6 +182,7 @@ class CodexAdapter:
         *,
         codex_bin: str = "/opt/homebrew/bin/codex",
         codex_home: str = "~/.codex",
+        source_kinds: list[str] | None = None,
         use_state_db_only: bool = True,
         current_account_only: bool = False,
         request_timeout: float = 15.0,
@@ -187,6 +191,7 @@ class CodexAdapter:
     ) -> None:
         self.codex_bin = codex_bin
         self.codex_home = codex_home
+        self.source_kinds = list(source_kinds) if source_kinds else ["cli", "vscode"]
         self.use_state_db_only = use_state_db_only
         self.current_account_only = current_account_only
         self.request_timeout = request_timeout
@@ -198,6 +203,7 @@ class CodexAdapter:
     ) -> tuple[list[CodexThreadCandidate], bool]:
         canonical_cwds = [os.path.realpath(os.path.expanduser(c)) for c in allowed_cwds]
         allowed_set = set(canonical_cwds)
+        allowed_sources = set(self.source_kinds)
         if not canonical_cwds:
             return [], False
 
@@ -209,7 +215,7 @@ class CodexAdapter:
         with _AppServerSession(self.codex_bin, self.codex_home, request_timeout=self.request_timeout) as rpc:
             while True:
                 params: dict[str, Any] = {
-                    "sourceKinds": ["cli"],
+                    "sourceKinds": self.source_kinds,
                     "archived": False,
                     "cwd": canonical_cwds,
                     "sortKey": "updated_at",
@@ -235,7 +241,7 @@ class CodexAdapter:
                     if since_unix is not None and isinstance(updated_at, int) and updated_at < since_unix:
                         reached_cutoff = True
                         break
-                    if not _is_eligible_thread(row, allowed_set):
+                    if not _is_eligible_thread(row, allowed_set, allowed_sources):
                         continue
                     candidates.append(
                         CodexThreadCandidate(
@@ -272,8 +278,9 @@ class CodexAdapter:
         thread_id: str,
     ) -> tuple[ConversationSnapshot, dict[str, Any]]:
         allowed_set = {os.path.realpath(os.path.expanduser(c)) for c in allowed_cwds}
+        allowed_sources = set(self.source_kinds)
         list_params: dict[str, Any] = {
-            "sourceKinds": ["cli"],
+            "sourceKinds": self.source_kinds,
             "archived": False,
             "cwd": list(allowed_set),
             "includedThreadIds": [thread_id],
@@ -291,7 +298,7 @@ class CodexAdapter:
         thread = meta_res.get("thread")
         if not isinstance(thread, dict) or thread.get("id") != thread_id:
             raise CodexProtocolError("thread/read returned malformed thread metadata")
-        if not _is_eligible_thread(thread, allowed_set):
+        if not _is_eligible_thread(thread, allowed_set, allowed_sources):
             raise CodexScopeError(f"Thread {thread_id} failed metadata scope validation")
 
         turns: list[dict[str, Any]] = []

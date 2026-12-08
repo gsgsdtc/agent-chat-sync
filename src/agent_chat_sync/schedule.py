@@ -78,6 +78,7 @@ def run_sync_auto(
     src_adapter = adapter or CodexAdapter(
         codex_bin=cfg.codex_bin,
         codex_home=cfg.codex_home,
+        source_kinds=cfg.sync.source_kinds,
         use_state_db_only=cfg.sync.use_state_db_only,
         current_account_only=cfg.sync.current_account_only,
     )

@@ -90,6 +90,55 @@ class RealIsolatedCodexTest(unittest.TestCase):
             self.assertEqual(len(hits), 1)
             self.assertEqual(hits[0]["native_thread_id"], tid)
 
+    def test_real_codex_desktop_vscode_source_is_collected_by_default(self) -> None:
+        assert CODEX_BIN is not None
+        with tempfile.TemporaryDirectory(prefix="pa-real-desktop-") as tmp:
+            real_tmp = Path(os.path.realpath(tmp))
+            home = real_tmp / "codex_home"
+            proj = real_tmp / "desktop-repo"
+            proj.mkdir(parents=True)
+
+            tid = str(uuid.uuid4())
+            turn_id = str(uuid.uuid4())
+            sdir = home / "sessions" / "2026" / "12" / "08"
+            sdir.mkdir(parents=True)
+            rollout = sdir / f"rollout-2026-12-08T11-00-00-{tid}.jsonl"
+            lines = [
+                {
+                    "timestamp": "2026-12-08T03:00:00Z",
+                    "type": "session_meta",
+                    "payload": {
+                        "id": tid,
+                        "timestamp": "2026-12-08T03:00:00Z",
+                        "cwd": str(proj),
+                        "originator": "Codex Desktop",
+                        "cli_version": "0.171.0",
+                        "source": "vscode",
+                    },
+                },
+                {"timestamp": "2026-12-08T03:00:01Z", "type": "event_msg", "payload": {"type": "task_started", "turn_id": turn_id}},
+                {"timestamp": "2026-12-08T03:00:01Z", "type": "event_msg", "payload": {"type": "user_message", "message": "Hello from Codex Desktop"}},
+                {"timestamp": "2026-12-08T03:00:02Z", "type": "event_msg", "payload": {"type": "agent_message", "message": "Desktop reply ok.", "phase": "final_answer"}},
+                {"timestamp": "2026-12-08T03:00:03Z", "type": "event_msg", "payload": {"type": "task_complete", "turn_id": turn_id}},
+            ]
+            rollout.write_text("\n".join(json.dumps(x) for x in lines) + "\n", encoding="utf-8")
+
+            adapter = CodexAdapter(
+                codex_bin=CODEX_BIN,
+                codex_home=str(home),
+                use_state_db_only=False,
+            )
+            cands, _ = adapter.list_candidates([str(proj)])
+            self.assertEqual([c.thread_id for c in cands], [tid])
+            self.assertEqual(cands[0].source, "vscode")
+            snap = adapter.read_conversation(
+                source_id="src-desktop",
+                project_key="desktop-repo",
+                allowed_cwds=[str(proj)],
+                thread_id=tid,
+            )
+            self.assertEqual([(m.role, m.text) for m in snap.messages], [("user", "Hello from Codex Desktop"), ("assistant", "Desktop reply ok.")])
+
 
 if __name__ == "__main__":
     unittest.main()
