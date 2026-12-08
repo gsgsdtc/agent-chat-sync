@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agent-chat-sync"
+version = "0.1.0"
+description = "Read-only collector syncing coding-agent chats to S3/MinIO OBS with a rebuildable local SQLite FTS5 index"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+dependencies = [
+  "boto3>=1.37,<2",
+]
+
+[project.scripts]
+agent-chat-sync = "agent_chat_sync.cli:main"
+codex-chat = "agent_chat_sync.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
